@@ -1,6 +1,9 @@
-package com.sentinel.sentinel.enrich;
+package com.sentinel.sentinel.enrich.consumer;
 
 import com.sentinel.sentinel.config.KafkaTopicConfig;
+import com.sentinel.sentinel.enrich.entity.StoredEvent;
+import com.sentinel.sentinel.enrich.lookup.BadIpList;
+import com.sentinel.sentinel.enrich.repository.EventRepository;
 import com.sentinel.sentinel.ingest.service.EventValidator;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -10,6 +13,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.util.concurrent.CompletableFuture;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -66,6 +70,7 @@ class EventConsumerTest {
         verify(eventRepository).save(storedEventCaptor.capture());
         StoredEvent storedEvent = storedEventCaptor.getValue();
         assertEquals("FIREWALL", storedEvent.getType());
+        assertFalse(storedEvent.isKnownBadIp());
         assertEquals("10.0.0.10", storedEvent.getDestinationIp());
         assertEquals(443, storedEvent.getDestinationPort());
         assertEquals("ALLOW", storedEvent.getAction());

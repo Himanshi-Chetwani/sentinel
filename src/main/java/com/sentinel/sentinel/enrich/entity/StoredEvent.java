@@ -1,4 +1,4 @@
-package com.sentinel.sentinel.enrich;
+package com.sentinel.sentinel.enrich.entity;
 
 import com.sentinel.sentinel.ingest.message.FirewallEvent;
 import com.sentinel.sentinel.ingest.message.LoginEvent;
@@ -12,6 +12,9 @@ import java.util.UUID;
 
 @Entity
 @Table(name = "events")
+// Factory design pattern is a creational design pattern that provides an interface for creating objects in a superclass, but allows subclasses to alter the type of objects that will be created.
+// In this case, the StoredEvent class has two static factory methods (fromLogin and fromFirewall) that create instances of StoredEvent based on the type of event being processed.
+// This allows for a clean separation of concerns and makes it easy to add new event types in the future without modifying the existing code.
 public class StoredEvent {
 
     @Id
@@ -77,7 +80,10 @@ public class StoredEvent {
         this.destinationPort = destinationPort;
         this.action = action;
     }
-
+    // static factory method to create a StoredEvent from a LoginEvent.
+    // It takes the customerId, LoginEvent, and knownBad flag as parameters and returns a new instance of StoredEvent with the appropriate fields set.
+    // it is static because any instance of StoredEvent can be created without needing an existing instance of the class.
+    // This way UUID is generated for each new instance of StoredEvent, ensuring that each event has a unique identifier.
     public static StoredEvent fromLogin(String customerId, LoginEvent event, boolean knownBad) {
         return new StoredEvent(
                 customerId,

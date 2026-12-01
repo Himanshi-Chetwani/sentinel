@@ -1,4 +1,4 @@
-package com.sentinel.sentinel.enrich;
+package com.sentinel.sentinel.enrich.lookup;
 
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;

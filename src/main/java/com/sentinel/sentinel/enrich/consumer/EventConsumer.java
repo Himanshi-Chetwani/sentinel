@@ -1,6 +1,9 @@
-package com.sentinel.sentinel.enrich;
+package com.sentinel.sentinel.enrich.consumer;
 
 import com.sentinel.sentinel.config.KafkaTopicConfig;
+import com.sentinel.sentinel.enrich.entity.StoredEvent;
+import com.sentinel.sentinel.enrich.lookup.BadIpList;
+import com.sentinel.sentinel.enrich.repository.EventRepository;
 import com.sentinel.sentinel.ingest.message.EventPayload;
 import com.sentinel.sentinel.ingest.message.FirewallEvent;
 import com.sentinel.sentinel.ingest.message.LoginEvent;
@@ -34,27 +37,32 @@ public class EventConsumer {
         this.eventRepository = eventRepository;
         this.kafkaTemplate = kafkaTemplate;
     }
-
+    // Listens to the "events" Kafka topic, deserializes the message, validates the event payload.
+    // Ingest service publishes valid events to the "events" topic, and this consumer processes them for storage.
+    // consumes the message, validates it, and stores it in the database. If the message is invalid, it is sent to the "events-quarantine" topic.
     @KafkaListener(topics = KafkaTopicConfig.EVENTS)
     public void consume(String message) {
         JsonNode root;
         try {
+            // reads the message from the Kafka topic and parses it into a JsonNode object using the ObjectMapper.
             root = objectMapper.readTree(message);
         } catch (JacksonException exception) {
+            // if the message cannot be parsed, it is sent to the quarantine topic with a reason for the failure.
             quarantine(message, "Unreadable message on events topic", null);
             return;
         }
-
+        // if the message is not a JSON object, it is sent to the quarantine topic with a reason for the failure.
         if (root == null || !root.isObject()) {
             quarantine(message, "Message must be a JSON object", null);
             return;
         }
-
+        // if the message does not contain a "customerId" field, or if the field is not a non-empty string, it is sent to the quarantine topic with a reason for the failure.
         JsonNode customerNode = root.get("customerId");
         if (customerNode == null || !customerNode.isTextual() || customerNode.stringValue().isBlank()) {
             quarantine(message, "Field 'customerId' must be a non-empty string", null);
             return;
         }
+        // gets the customerId from the message and validates the event payload. If the payload is invalid, it is sent to the quarantine topic with a reason for the failure.
         String customerId = customerNode.stringValue();
 
         EventPayload payload;
@@ -64,7 +72,7 @@ public class EventConsumer {
             quarantine(message, exception.getMessage(), customerId);
             return;
         }
-
+        // if the payload is valid, it is converted to a StoredEvent object and saved to the database. If the payload type is not supported, an exception is thrown.
         StoredEvent storedEvent;
         if (payload instanceof LoginEvent loginEvent) {
             boolean knownBad = badIpList.contains(loginEvent.sourceIp());
@@ -75,10 +83,10 @@ public class EventConsumer {
         } else {
             throw new IllegalStateException("Unsupported event payload type: " + payload.getClass().getName());
         }
-
+    // saves the StoredEvent object to the database using the EventRepository.
         eventRepository.save(storedEvent);
     }
-
+    // Sends a message to the "events-quarantine" Kafka topic with the raw message and the reason for the quarantine.
     private void quarantine(String rawMessage, String reason, String customerId) {
         try {
             String quarantineMessage = objectMapper.writeValueAsString(new ConsumerQuarantineMessage(rawMessage, reason));
@@ -87,7 +95,9 @@ public class EventConsumer {
             throw new IllegalStateException("Could not serialize consumer quarantine message", exception);
         }
     }
-
+    // record type to represent a message that is sent to the "events-quarantine" Kafka topic.
+    // It contains the raw message and the reason for the quarantine.
+    // It creates an immutable data structure that can be easily serialized to JSON using the ObjectMapper.
     private record ConsumerQuarantineMessage(String rawMessage, String reason) {
     }
 }
