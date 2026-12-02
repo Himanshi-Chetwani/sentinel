@@ -23,3 +23,7 @@ evict another customer's in-progress window, even if its timestamp is far in the
 expired keys remain in memory because no maximum key count is configured. Events are processed in
 arrival order while windows use event timestamps, so out-of-order events can affect detection
 results.
+
+Event timestamps outside the configured `sentinel.ingest.timestamp.max-past-age` (30 days) or
+`max-future-skew` (5 minutes) are quarantined. These bounds prevent implausible timestamps from
+distorting detection windows.

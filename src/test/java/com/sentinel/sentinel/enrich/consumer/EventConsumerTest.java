@@ -5,12 +5,17 @@ import com.sentinel.sentinel.detection.DetectionService;
 import com.sentinel.sentinel.enrich.entity.StoredEvent;
 import com.sentinel.sentinel.enrich.lookup.BadIpList;
 import com.sentinel.sentinel.enrich.repository.EventRepository;
+import com.sentinel.sentinel.ingest.service.EventTimestampProperties;
 import com.sentinel.sentinel.ingest.service.EventValidator;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.kafka.core.KafkaTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.concurrent.CompletableFuture;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -40,7 +45,7 @@ class EventConsumerTest {
         when(eventRepository.insertIfAbsent(org.mockito.ArgumentMatchers.any())).thenReturn(1);
         when(badIpList.contains("203.0.113.7")).thenReturn(true);
         var consumer = new EventConsumer(
-                objectMapper, new EventValidator(), badIpList, eventRepository, kafkaTemplate, detectionService);
+                objectMapper, newValidator(), badIpList, eventRepository, kafkaTemplate, detectionService);
 
         consumer.consume("""
                 {"eventId":"%s","customerId":"acme","event":{"type":"LOGIN","user":"alice",
@@ -69,7 +74,7 @@ class EventConsumerTest {
         var detectionService = mock(DetectionService.class);
         when(eventRepository.insertIfAbsent(org.mockito.ArgumentMatchers.any())).thenReturn(1);
         var consumer = new EventConsumer(
-                objectMapper, new EventValidator(), badIpList, eventRepository, kafkaTemplate, detectionService);
+                objectMapper, newValidator(), badIpList, eventRepository, kafkaTemplate, detectionService);
 
         consumer.consume("""
                 {"eventId":"%s","customerId":"acme","event":{"type":"FIREWALL","sourceIp":"192.0.2.21",
@@ -97,7 +102,7 @@ class EventConsumerTest {
         doReturn(CompletableFuture.completedFuture(null))
                 .when(kafkaTemplate).send(eq(KafkaTopicConfig.EVENTS_QUARANTINE), eq(null), anyString());
         var consumer = new EventConsumer(
-                objectMapper, new EventValidator(), badIpList, eventRepository, kafkaTemplate, detectionService);
+                objectMapper, newValidator(), badIpList, eventRepository, kafkaTemplate, detectionService);
         String rawMessage = "{not-json}";
 
         consumer.consume(rawMessage);
@@ -120,7 +125,7 @@ class EventConsumerTest {
         doReturn(CompletableFuture.completedFuture(null))
                 .when(kafkaTemplate).send(eq(KafkaTopicConfig.EVENTS_QUARANTINE), eq(null), anyString());
         var consumer = new EventConsumer(
-                objectMapper, new EventValidator(), badIpList, eventRepository, kafkaTemplate, detectionService);
+                objectMapper, newValidator(), badIpList, eventRepository, kafkaTemplate, detectionService);
         String rawMessage = """
                 {"event":{"type":"LOGIN","user":"alice","sourceIp":"192.0.2.21",
                  "success":true,"timestamp":"2026-11-23T09:00:00Z"}}
@@ -146,7 +151,7 @@ class EventConsumerTest {
         doReturn(CompletableFuture.completedFuture(null))
                 .when(kafkaTemplate).send(eq(KafkaTopicConfig.EVENTS_QUARANTINE), eq("acme"), anyString());
         var consumer = new EventConsumer(
-                objectMapper, new EventValidator(), badIpList, eventRepository, kafkaTemplate, detectionService);
+                objectMapper, newValidator(), badIpList, eventRepository, kafkaTemplate, detectionService);
 
         consumer.consume("""
                 {"eventId":"not-a-uuid","customerId":"acme","event":{"type":"LOGIN","user":"alice",
@@ -166,7 +171,7 @@ class EventConsumerTest {
         var databaseFailure = new IllegalStateException("database unavailable");
         doThrow(databaseFailure).when(eventRepository).insertIfAbsent(org.mockito.ArgumentMatchers.any());
         var consumer = new EventConsumer(
-                objectMapper, new EventValidator(), badIpList, eventRepository, kafkaTemplate, detectionService);
+                objectMapper, newValidator(), badIpList, eventRepository, kafkaTemplate, detectionService);
 
         var thrown = org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, () ->
                 consumer.consume("""
@@ -186,7 +191,7 @@ class EventConsumerTest {
         var detectionService = mock(DetectionService.class);
         when(eventRepository.insertIfAbsent(org.mockito.ArgumentMatchers.any())).thenReturn(1, 0);
         var consumer = new EventConsumer(
-                objectMapper, new EventValidator(), badIpList, eventRepository, kafkaTemplate, detectionService);
+                objectMapper, newValidator(), badIpList, eventRepository, kafkaTemplate, detectionService);
         String message = """
                 {"eventId":"%s","customerId":"acme","event":{"type":"LOGIN","user":"alice",
                  "sourceIp":"192.0.2.21","success":false,"timestamp":"2026-11-23T09:00:00Z"}}
@@ -197,5 +202,11 @@ class EventConsumerTest {
 
         verify(eventRepository, times(2)).insertIfAbsent(org.mockito.ArgumentMatchers.any());
         verify(detectionService, times(1)).evaluate(org.mockito.ArgumentMatchers.any());
+    }
+    //
+    private static EventValidator newValidator() {
+        return new EventValidator(
+                new EventTimestampProperties(Duration.ofDays(30), Duration.ofMinutes(5)),
+                Clock.fixed(Instant.parse("2026-11-24T00:00:00Z"), ZoneOffset.UTC));
     }
 }

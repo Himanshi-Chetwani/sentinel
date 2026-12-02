@@ -34,6 +34,10 @@ management:
         include: health
 
 sentinel:
+  ingest:
+    timestamp:
+      max-past-age: 30d
+      max-future-skew: 5m
   detection:
     brute-force:
       failed-attempts: 10

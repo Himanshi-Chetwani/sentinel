@@ -9,6 +9,10 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
@@ -30,7 +34,7 @@ class IngestServiceTest {
         doReturn(CompletableFuture.completedFuture(null))
                 .when(kafkaTemplate).send(eq(KafkaTopicConfig.EVENTS_QUARANTINE), eq("acme"), anyString());
         var objectMapper = JsonMapper.builder().build();
-        var service = new IngestService(new EventValidator(), kafkaTemplate, objectMapper);
+        var service = new IngestService(newValidator(), kafkaTemplate, objectMapper);
         JsonNode events = objectMapper.readTree("""
                 [{"type":"LOGIN","user":"alice","sourceIp":"192.0.2.21",
                   "success":true,"timestamp":"2026-11-23T09:00:00Z"},
@@ -53,7 +57,7 @@ class IngestServiceTest {
         doReturn(CompletableFuture.completedFuture(null))
                 .when(kafkaTemplate).send(eq(KafkaTopicConfig.EVENTS), eq("acme"), anyString());
         var objectMapper = JsonMapper.builder().build();
-        var service = new IngestService(new EventValidator(), kafkaTemplate, objectMapper);
+        var service = new IngestService(newValidator(), kafkaTemplate, objectMapper);
         JsonNode event = objectMapper.readTree("""
                 {"type":"LOGIN","user":"alice","sourceIp":"192.0.2.21",
                  "success":true,"timestamp":"2026-11-23T09:00:00Z",
@@ -71,5 +75,11 @@ class IngestServiceTest {
         UUID eventId = UUID.fromString(message.get("eventId").stringValue());
         assertEquals(eventId.toString(), message.get("eventId").stringValue());
         assertFalse(messageCaptor.getValue().contains("globex"));
+    }
+
+    private static EventValidator newValidator() {
+        return new EventValidator(
+                new EventTimestampProperties(Duration.ofDays(30), Duration.ofMinutes(5)),
+                Clock.fixed(Instant.parse("2026-11-24T00:00:00Z"), ZoneOffset.UTC));
     }
 }

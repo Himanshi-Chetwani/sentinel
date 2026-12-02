@@ -7,6 +7,8 @@ import tools.jackson.databind.JsonNode;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 
@@ -17,6 +19,14 @@ import org.springframework.stereotype.Component;
 // Returns a typed LoginEvent or FirewallEvent if every check for its type passes;
 // otherwise throws EventValidationException with the reason, and IngestService quarantines that event.
 public class EventValidator {
+
+    private final EventTimestampProperties timestampProperties;
+    private final Clock clock;
+
+    public EventValidator(EventTimestampProperties timestampProperties, Clock clock) {
+        this.timestampProperties = timestampProperties;
+        this.clock = clock;
+    }
 
     // Base checks first (JSON object, type, timestamp), then the checks for the event's type.
     // The returned object holds only the known fields, so anything extra in the JSON is dropped.
@@ -130,7 +140,17 @@ public class EventValidator {
     private Instant timestamp(JsonNode event) {
         String value = requiredText(event, "timestamp", 64);
         try {
-            return Instant.parse(value);
+            Instant timestamp = Instant.parse(value);
+            Instant now = Instant.now(clock);
+            if (timestamp.isBefore(now)
+                    && Duration.between(timestamp, now).compareTo(timestampProperties.maxPastAge()) > 0) {
+                throw new EventValidationException("Field 'timestamp' is too far in the past");
+            }
+            if (timestamp.isAfter(now)
+                    && Duration.between(now, timestamp).compareTo(timestampProperties.maxFutureSkew()) > 0) {
+                throw new EventValidationException("Field 'timestamp' is too far in the future");
+            }
+            return timestamp;
         } catch (DateTimeParseException exception) {
             throw new EventValidationException("Field 'timestamp' must be an ISO-8601 instant");
         }
