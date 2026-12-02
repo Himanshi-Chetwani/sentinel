@@ -102,17 +102,20 @@ Build `sentinel` in Java + Spring Boot + Kafka:
 - [x] 18a. `StoredEvent` entity (private constructor; `fromLogin` / `fromFirewall`) + `EventRepository`
 - [x] 18b. `EventConsumer` (`@KafkaListener` on `events`): parse → re-validate → flag known-bad IP → save with the message's customer\_id; unreadable or invalid messages → `events-quarantine`; DB errors propagate so Kafka retries. `EventConsumerTest` (5)
 - [x] 18c. Consumer config: group `sentinel-enrich`, `auto-offset-reset: earliest`, String deserializers
-- [ ] 18d. End-to-end check: `brute_force.json` → rows with `known_bad_ip = true`; `normal.json` → false
-- [ ] 18e. Test: good IP → `knownBadIp = false`
-- [ ] NOTES.md: retries exhausted → message skipped (prod: dead-letter topic); at-least-once → duplicate rows possible; IPv6 exact-match limit
+- [x] 18d. End-to-end check: `brute_force.json` → rows with `known_bad_ip = true`; `normal.json` → false
+- [x] 18e. Test: good IP → `knownBadIp = false`
+- [x] NOTES.md: retries exhausted → message skipped (prod: dead-letter topic); at-least-once → duplicate rows possible; IPv6 exact-match limit
 
 ## Phase 5 — Detect (Workflow C)
 
-- [ ] 19\. Thresholds + windows in `application.yml`
-- [ ] 20\. Brute force rule
-- [ ] 21\. Port scan rule
-- [ ] 22\. Decide: window state, event time vs arrival time
-- [ ] 23\. Rule unit tests (all scenarios in DESIGN.pdf §10)
+- [x] 19\. Thresholds and windows in `application.yaml` under `sentinel.detection`: brute force 10 failures / 5m, port scan 50 ports / 2m. Bound by `DetectionProperties` (`@Validated`, `@Min(1)`, `@NotNull`), so bad config fails at startup. Assignment: "thresholds should be configurable".
+- [x] 20\. Brute-force rule (`BruteForceRule`). Key: (customer, username, source IP). Track failures by event timestamp; on a success, if at least 10 failures fall in the prior 5 minutes, emit a match and clear that key. Assignment: "10 or more failed logins for one account from one IP within 5 minutes, then a success". Decided: in memory, event time (DESIGN.pdf §6).
+- [x] 21\. Port-scan rule (`PortScanRule`). Key: (customer, source IP, destination IP). Count distinct destination ports (ALLOW and DENY both count) within 2 minutes; at least 50 emits a match, repeats on the same port do not count. Assignment: "50 or more different ports on one host within 2 minutes". Decided: in memory, event time (DESIGN.pdf §6).
+- [x] 22\. Shared types: `RuleMatch` record (customer, rule, dedup key, source IP, first/last seen, event IDs, known-bad flag) and `DetectionRule` interface, taking `StoredEvent`.
+- [x] 23\. Unit tests, plain JUnit with no Spring or Docker. Required by the assignment ("unit tests for both rules, including a normal-traffic case that must not alert"). Brute force: 10 then success (match); 9 (none); 10 spread over more than 5 min (none); 10 with no success (none); failures split across IPs or users (none); normal traffic (none). Port scan: 50 in 2 min (match); 49 (none); 50 over more than 2 min (none); repeats on few ports (none); normal traffic (none). Extras: a lowered threshold fires sooner (configurable); acme and globex identical failures stay separate (tenant isolation).
+- [x] 24\. Wire in: `DetectionService` runs every rule; `EventConsumer` calls it after save and logs each match as rule name, customer and event count only (no user or IP values). Update `EventConsumerTest` with a mock `DetectionService`.
+- [x] 25\. End-to-end check with the sample files, reading the app logs after each send: `brute_force.json` → BRUTE\_FORCE match; `brute_force_near_miss.json` → none; `port_scan.json` → PORT\_SCAN match; `port_scan_near_miss.json` → none; `normal.json` → none.
+- [x] 26\. Docs: `DESIGN.pdf` §6 updated (done in the design doc, re-export it); `NOTES.md` gets: windows lost on restart (future: rebuild from `events`), arrival order not reordered, pruning on touch only. Tick Phase 5 when all of the above are done.
 
 ## Phase 6 — Alert (Workflow C)
 
