@@ -28,6 +28,7 @@ public class BruteForceRule implements DetectionRule {
 
     @Override
     // The evaluate method processes a given StoredEvent and determines if it matches the brute force detection criteria.
+    // evaluate is called by the detection engine to determine if the stored event matches the brute force detection criteria.
     public synchronized List<RuleMatch> evaluate(StoredEvent event) {
         // First, it checks if the event type is "LOGIN".
         // If not, it returns an empty list, indicating no matches.
@@ -62,6 +63,7 @@ public class BruteForceRule implements DetectionRule {
             return List.of();
         }
         // It filters the list of failures to include only those that occurred before or at the same time as the current event.
+        // Counts the attempts and if the count is less than the configured threshold, it returns an empty list, indicating no matches.
         List<FailedLogin> eligibleFailures = failures.stream()
                 .filter(failure -> !failure.eventTime().isAfter(event.getEventTime()))
                 .toList();
