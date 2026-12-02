@@ -19,6 +19,7 @@ public class BruteForceRule implements DetectionRule {
     private final int failedAttemptThreshold;
     private final Duration window;
     private final Map<Key, List<FailedLogin>> failuresByKey = new HashMap<>();
+    private final Map<Key, Instant> newestEventTimeByKey = new HashMap<>();
 
     // The brute force rule constructor takes a DetectionProperties object as a parameter, which contains the configuration for brute force detection
     public BruteForceRule(DetectionProperties properties) {
@@ -30,6 +31,7 @@ public class BruteForceRule implements DetectionRule {
     // The evaluate method processes a given StoredEvent and determines if it matches the brute force detection criteria.
     // evaluate is called by the detection engine to determine if the stored event matches the brute force detection criteria.
     public synchronized List<RuleMatch> evaluate(StoredEvent event) {
+        removeExpiredKeys(event.getEventTime());
         // First, it checks if the event type is "LOGIN".
         // If not, it returns an empty list, indicating no matches.
         if (!"LOGIN".equals(event.getType())) {
@@ -49,13 +51,21 @@ public class BruteForceRule implements DetectionRule {
                 return List.of();
             }
         }
-        // It calculates a cutoff time by subtracting the configured window duration from the event's timestamp.
-        Instant cutoff = event.getEventTime().minus(window);
+        Instant newestEventTime = newestEventTimeByKey.merge(
+                key,
+                event.getEventTime(),
+                (previous, current) -> current.isAfter(previous) ? current : previous);
+        // It calculates a cutoff time using the newest event time observed for this key.
+        Instant cutoff = newestEventTime.minus(window);
         // It removes any failed login attempts from the list that occurred before the cutoff time, ensuring that only recent failures are considered for detection.
         failures.removeIf(failure -> failure.eventTime().isBefore(cutoff));
         // If the current event is a failed login attempt, it adds it to the list of failures and returns an empty list, indicating no matches yet.
         if (Boolean.FALSE.equals(event.getSuccess())) {
-            failures.add(new FailedLogin(event.getEventTime(), event.getId(), event.isKnownBadIp()));
+            if (!event.getEventTime().isBefore(cutoff)) {
+                failures.add(new FailedLogin(event.getEventTime(), event.getId(), event.isKnownBadIp()));
+            } else {
+                removeKeyIfEmpty(key, failures);
+            }
             return List.of();
         }
         // If the current event is a successful login, it checks if there are enough recent failed attempts to trigger a brute force detection.
@@ -68,6 +78,7 @@ public class BruteForceRule implements DetectionRule {
                 .filter(failure -> !failure.eventTime().isAfter(event.getEventTime()))
                 .toList();
         if (eligibleFailures.size() < failedAttemptThreshold) {
+            removeKeyIfEmpty(key, failures);
             return List.of();
         }
         // Eligible features now contains all the failed login attempts that occurred before or at the same time as the current successful login event.
@@ -88,6 +99,8 @@ public class BruteForceRule implements DetectionRule {
         eventIds.add(event.getId());
 
         failures.clear();
+        failuresByKey.remove(key);
+        newestEventTimeByKey.remove(key);
         // returns a list containing a single RuleMatch object that represents the detected brute force login attempt, including the customer ID, rule type, deduplication key, source IP, first and last seen times, list of event IDs, and known bad IP status.
         return List.of(new RuleMatch(
                 event.getCustomerId(),
@@ -98,6 +111,26 @@ public class BruteForceRule implements DetectionRule {
                 event.getEventTime(),
                 eventIds,
                 knownBadIp));
+    }
+    // removeExpiredKeys is a private method that removes any keys from the failuresByKey and newestEventTimeByKey maps whose newest event time is outside the configured time window.
+    private void removeExpiredKeys(Instant eventTime) {
+        Instant cutoff = eventTime.minus(window);
+        newestEventTimeByKey.entrySet().removeIf(entry -> {
+            if (entry.getValue().isBefore(cutoff)) {
+                failuresByKey.remove(entry.getKey());
+                return true;
+            }
+            return false;
+        });
+    }
+
+    // removeKeyIfEmpty is a private method that removes a key from the failuresByKey and newestEventTimeByKey maps if the list of failures for that key is empty.
+    // This is used to clean up the state when there are no more failed login attempts for
+    private void removeKeyIfEmpty(Key key, List<FailedLogin> failures) {
+        if (failures.isEmpty()) {
+            failuresByKey.remove(key);
+            newestEventTimeByKey.remove(key);
+        }
     }
 
     private record Key(String customerId, String user, String sourceIp) {

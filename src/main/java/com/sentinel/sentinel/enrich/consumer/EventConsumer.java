@@ -1,6 +1,8 @@
 package com.sentinel.sentinel.enrich.consumer;
 
 import com.sentinel.sentinel.config.KafkaTopicConfig;
+import com.sentinel.sentinel.detection.DetectionService;
+import com.sentinel.sentinel.detection.RuleMatch;
 import com.sentinel.sentinel.enrich.entity.StoredEvent;
 import com.sentinel.sentinel.enrich.lookup.BadIpList;
 import com.sentinel.sentinel.enrich.repository.EventRepository;
@@ -9,6 +11,8 @@ import com.sentinel.sentinel.ingest.message.FirewallEvent;
 import com.sentinel.sentinel.ingest.message.LoginEvent;
 import com.sentinel.sentinel.ingest.service.EventValidationException;
 import com.sentinel.sentinel.ingest.service.EventValidator;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
@@ -19,23 +23,28 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 public class EventConsumer {
 
+    private static final Logger logger = LoggerFactory.getLogger(EventConsumer.class);
+
     private final ObjectMapper objectMapper;
     private final EventValidator eventValidator;
     private final BadIpList badIpList;
     private final EventRepository eventRepository;
     private final KafkaTemplate<Object, Object> kafkaTemplate;
+    private final DetectionService detectionService;
 
     public EventConsumer(
             ObjectMapper objectMapper,
             EventValidator eventValidator,
             BadIpList badIpList,
             EventRepository eventRepository,
-            KafkaTemplate<Object, Object> kafkaTemplate) {
+            KafkaTemplate<Object, Object> kafkaTemplate,
+            DetectionService detectionService) {
         this.objectMapper = objectMapper;
         this.eventValidator = eventValidator;
         this.badIpList = badIpList;
         this.eventRepository = eventRepository;
         this.kafkaTemplate = kafkaTemplate;
+        this.detectionService = detectionService;
     }
     // Listens to the "events" Kafka topic, deserializes the message, validates the event payload.
     // Ingest service publishes valid events to the "events" topic, and this consumer processes them for storage.
@@ -85,6 +94,12 @@ public class EventConsumer {
         }
     // saves the StoredEvent object to the database using the EventRepository.
         eventRepository.save(storedEvent);
+        // evaluates the stored event against the detection rules using the DetectionService.
+        // If any matches are found, they are logged for further analysis.
+    for (RuleMatch match : detectionService.evaluate(storedEvent)) {
+        logger.info("Detection match: rule={}, customer={}, eventCount={}",
+                match.rule(), match.customerId(), match.eventIds().size());
+    }
     }
     // Sends a message to the "events-quarantine" Kafka topic with the raw message and the reason for the quarantine.
     private void quarantine(String rawMessage, String reason, String customerId) {

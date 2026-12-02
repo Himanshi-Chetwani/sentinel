@@ -13,3 +13,8 @@ Bad IP lookup uses exact text matching. IPv6 addresses can have multiple equival
 representations, so an address written differently from the value in `bad-ips.json` will not
 match. The current IPv4 validator rejects non-canonical dotted-decimal forms such as leading-zero
 octets, so this representation issue applies to IPv6.
+
+Detection windows are held in memory and are lost when the application restarts. Rules prune keys
+whose newest event is outside the configured window as events are processed; no maximum key count
+is configured, so many active keys can still consume memory. Events are processed in arrival order
+while windows use event timestamps, so out-of-order events can affect detection results.
