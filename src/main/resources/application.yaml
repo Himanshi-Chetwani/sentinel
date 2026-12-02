@@ -34,6 +34,13 @@ management:
         include: health
 
 sentinel:
+  detection:
+    brute-force:
+      failed-attempts: 10
+      window: 5m
+    port-scan:
+      distinct-ports: 50
+      window: 2m
   security:
     jwt:
       issuer: http://sentinel-idp
