@@ -17,7 +17,9 @@ representations, so an address written differently from the value in `bad-ips.js
 match. The current IPv4 validator rejects non-canonical dotted-decimal forms such as leading-zero
 octets, so this representation issue applies to IPv6.
 
-Detection windows are held in memory and are lost when the application restarts. Rules prune keys
-whose newest event is outside the configured window as events are processed; no maximum key count
-is configured, so many active keys can still consume memory. Events are processed in arrival order
-while windows use event timestamps, so out-of-order events can affect detection results.
+Detection windows are held in memory and are lost when the application restarts. Each rule prunes
+only the key being touched, using that key's newest event time; an event from one customer cannot
+evict another customer's in-progress window, even if its timestamp is far in the future. Untouched
+expired keys remain in memory because no maximum key count is configured. Events are processed in
+arrival order while windows use event timestamps, so out-of-order events can affect detection
+results.

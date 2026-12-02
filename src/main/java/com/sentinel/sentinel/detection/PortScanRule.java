@@ -37,7 +37,6 @@ public class PortScanRule implements DetectionRule {
     // evaluate is called by the detection engine to determine if the stored event matches the port scan detection criteria.
     @Override
     public synchronized List<RuleMatch> evaluate(StoredEvent event) {
-        removeExpiredKeys(event.getEventTime());
         // if it's a firewall event we check if the source ip has hit multiple ports on the same destination ip within the configured time window.
         if (!"FIREWALL".equals(event.getType())) {
             return List.of();
@@ -102,19 +101,6 @@ public class PortScanRule implements DetectionRule {
                 newestEventTime,
                 eventIds,
                 knownBadIp));
-    }
-
-    // removeExpiredKeys is a private method that removes any keys from the hitsByKey and newestEventTimeByKey maps whose newest event time is outside the configured time window.
-    // It calculates the cutoff time by subtracting the window duration from the provided event time and
-    private void removeExpiredKeys(Instant eventTime) {
-        Instant cutoff = eventTime.minus(window);
-        newestEventTimeByKey.entrySet().removeIf(entry -> {
-            if (entry.getValue().isBefore(cutoff)) {
-                hitsByKey.remove(entry.getKey());
-                return true;
-            }
-            return false;
-        });
     }
 
     private record Key(String customerId, String sourceIp, String destinationIp) {

@@ -116,6 +116,24 @@ class PortScanRuleTest {
                 thirdTargetHit.getId()), matches.get(0).eventIds());
     }
 
+    @Test
+    void futureEventFromAnotherCustomerDoesNotEvictPortHits() {
+        PortScanRule rule = newRule();
+        StoredEvent firstHit = firewall(80, BASE_TIME, CUSTOMER, SOURCE_IP, DESTINATION_IP, false);
+        StoredEvent secondHit = firewall(443, BASE_TIME.plusSeconds(1), CUSTOMER, SOURCE_IP, DESTINATION_IP, false);
+
+        assertTrue(rule.evaluate(firstHit).isEmpty());
+        assertTrue(rule.evaluate(secondHit).isEmpty());
+        assertTrue(rule.evaluate(firewall(
+                22, BASE_TIME.plus(Duration.ofDays(365)), "globex", SOURCE_IP, DESTINATION_IP, false)).isEmpty());
+
+        StoredEvent thirdHit = firewall(22, BASE_TIME.plusSeconds(2), CUSTOMER, SOURCE_IP, DESTINATION_IP, false);
+        List<RuleMatch> matches = rule.evaluate(thirdHit);
+
+        assertEquals(1, matches.size());
+        assertEquals(List.of(firstHit.getId(), secondHit.getId(), thirdHit.getId()), matches.get(0).eventIds());
+    }
+
     private static PortScanRule newRule() {
         return new PortScanRule(new DetectionProperties(
                 new DetectionProperties.BruteForce(10, Duration.ofMinutes(5)),

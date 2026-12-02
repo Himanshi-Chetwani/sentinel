@@ -128,6 +128,28 @@ class BruteForceRuleTest {
         assertEquals(thirdFailure.getId(), matchEventIds.get(2));
     }
 
+    @Test
+    void futureEventFromAnotherCustomerDoesNotEvictFailures() {
+        BruteForceRule rule = newRule();
+        StoredEvent firstFailure = login(false, BASE_TIME, "acme", USER, SOURCE_IP, false);
+        StoredEvent secondFailure = login(false, BASE_TIME.plusSeconds(1), "acme", USER, SOURCE_IP, false);
+
+        assertTrue(rule.evaluate(firstFailure).isEmpty());
+        assertTrue(rule.evaluate(secondFailure).isEmpty());
+        assertTrue(rule.evaluate(login(
+                false, BASE_TIME.plus(Duration.ofDays(365)), "globex", USER, SOURCE_IP, false)).isEmpty());
+
+        StoredEvent thirdFailure = login(false, BASE_TIME.plusSeconds(2), "acme", USER, SOURCE_IP, false);
+        StoredEvent success = login(true, BASE_TIME.plusSeconds(3), "acme", USER, SOURCE_IP, false);
+        assertTrue(rule.evaluate(thirdFailure).isEmpty());
+        List<RuleMatch> matches = rule.evaluate(success);
+
+        assertEquals(1, matches.size());
+        assertEquals(List.of(
+                firstFailure.getId(), secondFailure.getId(), thirdFailure.getId(), success.getId()),
+                matches.get(0).eventIds());
+    }
+
     private static BruteForceRule newRule() {
         return new BruteForceRule(new DetectionProperties(
                 new DetectionProperties.BruteForce(3, Duration.ofMinutes(5)),

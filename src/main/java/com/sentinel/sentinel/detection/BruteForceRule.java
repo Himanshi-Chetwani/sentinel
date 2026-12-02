@@ -31,7 +31,6 @@ public class BruteForceRule implements DetectionRule {
     // The evaluate method processes a given StoredEvent and determines if it matches the brute force detection criteria.
     // evaluate is called by the detection engine to determine if the stored event matches the brute force detection criteria.
     public synchronized List<RuleMatch> evaluate(StoredEvent event) {
-        removeExpiredKeys(event.getEventTime());
         // First, it checks if the event type is "LOGIN".
         // If not, it returns an empty list, indicating no matches.
         if (!"LOGIN".equals(event.getType())) {
@@ -112,18 +111,6 @@ public class BruteForceRule implements DetectionRule {
                 eventIds,
                 knownBadIp));
     }
-    // removeExpiredKeys is a private method that removes any keys from the failuresByKey and newestEventTimeByKey maps whose newest event time is outside the configured time window.
-    private void removeExpiredKeys(Instant eventTime) {
-        Instant cutoff = eventTime.minus(window);
-        newestEventTimeByKey.entrySet().removeIf(entry -> {
-            if (entry.getValue().isBefore(cutoff)) {
-                failuresByKey.remove(entry.getKey());
-                return true;
-            }
-            return false;
-        });
-    }
-
     // removeKeyIfEmpty is a private method that removes a key from the failuresByKey and newestEventTimeByKey maps if the list of failures for that key is empty.
     // This is used to clean up the state when there are no more failed login attempts for
     private void removeKeyIfEmpty(Key key, List<FailedLogin> failures) {
