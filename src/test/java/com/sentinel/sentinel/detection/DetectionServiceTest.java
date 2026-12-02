@@ -5,6 +5,7 @@ import com.sentinel.sentinel.ingest.message.LoginEvent;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
+import java.util.UUID;
 import java.util.List;
 import java.util.UUID;
 
@@ -18,6 +19,7 @@ class DetectionServiceTest {
     @Test
     void evaluatesEveryRuleAndReturnsAllMatches() {
         StoredEvent event = StoredEvent.fromLogin(
+                UUID.randomUUID(),
                 "acme",
                 new LoginEvent("LOGIN", "alice", "203.0.113.7", true, Instant.parse("2026-06-01T10:00:00Z")),
                 false);

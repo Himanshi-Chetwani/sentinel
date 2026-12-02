@@ -1,9 +1,12 @@
 # Notes
 
-Kafka consumption and database persistence are at-least-once, not exactly-once. If the event is
-saved to Postgres but Kafka does not commit its offset before a failure, Kafka may deliver it
-again and the current consumer can insert a duplicate row. The event table does not yet deduplicate
-messages.
+Kafka delivery and persistence remain at-least-once, but each accepted event receives a UUID at
+ingest and that ID travels in the Kafka message. Postgres uses the event ID as its primary key and
+inserts with `ON CONFLICT DO NOTHING`; only the first successful insert proceeds to detection.
+Redelivered messages keep one row and are skipped by the rules. A new HTTP submission receives a
+new ID, so this deduplicates Kafka redelivery, not repeated client submissions. A crash after the
+insert but before rule evaluation can still leave that event out of the in-memory rule state;
+durable detection replay remains future work.
 
 The consumer relies on Spring Kafka's default retry and recovery behavior. If a database failure
 continues after retries are exhausted, the record may be recovered and skipped rather than stored.

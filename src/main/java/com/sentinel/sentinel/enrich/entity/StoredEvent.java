@@ -8,6 +8,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 import java.time.Instant;
+import java.util.Objects;
 import java.util.UUID;
 
 @Entity
@@ -56,8 +57,11 @@ public class StoredEvent {
 
     protected StoredEvent() {
     }
+    // StoredEvent is a private constructor that initializes the fields of the StoredEvent class with the provided values.
+    // It uses Objects.requireNonNull to ensure that the id field is not null, throwing a NullPointerException if it is.
 
     private StoredEvent(
+            UUID id,
             String customerId,
             String type,
             Instant eventTime,
@@ -68,7 +72,7 @@ public class StoredEvent {
             String destinationIp,
             Integer destinationPort,
             String action) {
-        this.id = UUID.randomUUID();
+        this.id = Objects.requireNonNull(id);
         this.customerId = customerId;
         this.type = type;
         this.eventTime = eventTime;
@@ -80,12 +84,13 @@ public class StoredEvent {
         this.destinationPort = destinationPort;
         this.action = action;
     }
-    // static factory method to create a StoredEvent from a LoginEvent.
-    // It takes the customerId, LoginEvent, and knownBad flag as parameters and returns a new instance of StoredEvent with the appropriate fields set.
-    // it is static because any instance of StoredEvent can be created without needing an existing instance of the class.
-    // This way UUID is generated for each new instance of StoredEvent, ensuring that each event has a unique identifier.
-    public static StoredEvent fromLogin(String customerId, LoginEvent event, boolean knownBad) {
+    // The fromLogin static factory method creates a new StoredEvent instance from a LoginEvent, mapping the relevant fields and setting the type to "LOGIN".
+    // It is static because it does not require an instance of StoredEvent to be called, and it returns a new instance of StoredEvent based on the provided parameters.
+    // The fromFirewall static factory method creates a new StoredEvent instance from a FirewallEvent, mapping the relevant fields and setting the type to "FIREWALL". It is also static for
+    // A unique identifier (UUID) is generated for each event to ensure that each event can be uniquely identified and tracked throughout the system. This is important for deduplication, correlation, and auditing purposes. It is static so that it can be called without an instance of StoredEvent, and it returns a new instance of StoredEvent based on the provided parameters.
+    public static StoredEvent fromLogin(UUID id, String customerId, LoginEvent event, boolean knownBad) {
         return new StoredEvent(
+                id,
                 customerId,
                 "LOGIN",
                 event.timestamp(),
@@ -97,9 +102,10 @@ public class StoredEvent {
                 null,
                 null);
     }
-
-    public static StoredEvent fromFirewall(String customerId, FirewallEvent event, boolean knownBad) {
+    // The fromFirewall static factory method creates a new StoredEvent instance from a FirewallEvent, mapping the relevant fields and setting the type to "FIREWALL". It is also static for the same reasons as fromLogin.
+    public static StoredEvent fromFirewall(UUID id, String customerId, FirewallEvent event, boolean knownBad) {
         return new StoredEvent(
+                id,
                 customerId,
                 "FIREWALL",
                 event.timestamp(),

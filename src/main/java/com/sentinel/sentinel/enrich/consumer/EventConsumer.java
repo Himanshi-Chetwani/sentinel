@@ -20,6 +20,8 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import java.util.UUID;
+
 @Component
 public class EventConsumer {
 
@@ -74,6 +76,24 @@ public class EventConsumer {
         // gets the customerId from the message and validates the event payload. If the payload is invalid, it is sent to the quarantine topic with a reason for the failure.
         String customerId = customerNode.stringValue();
 
+        JsonNode eventIdNode = root.get("eventId");
+        if (eventIdNode == null || !eventIdNode.isTextual()) {
+            quarantine(message, "Field 'eventId' must be a UUID", customerId);
+            return;
+        }
+        UUID eventId;
+        try {
+            String value = eventIdNode.stringValue();
+            eventId = UUID.fromString(value);
+            if (!eventId.toString().equalsIgnoreCase(value)) {
+                quarantine(message, "Field 'eventId' must be a UUID", customerId);
+                return;
+            }
+        } catch (IllegalArgumentException exception) {
+            quarantine(message, "Field 'eventId' must be a UUID", customerId);
+            return;
+        }
+
         EventPayload payload;
         try {
             payload = eventValidator.validate(root.get("event"));
@@ -85,15 +105,20 @@ public class EventConsumer {
         StoredEvent storedEvent;
         if (payload instanceof LoginEvent loginEvent) {
             boolean knownBad = badIpList.contains(loginEvent.sourceIp());
-            storedEvent = StoredEvent.fromLogin(customerId, loginEvent, knownBad);
+            storedEvent = StoredEvent.fromLogin(eventId, customerId, loginEvent, knownBad);
         } else if (payload instanceof FirewallEvent firewallEvent) {
             boolean knownBad = badIpList.contains(firewallEvent.sourceIp());
-            storedEvent = StoredEvent.fromFirewall(customerId, firewallEvent, knownBad);
+            storedEvent = StoredEvent.fromFirewall(eventId, customerId, firewallEvent, knownBad);
         } else {
             throw new IllegalStateException("Unsupported event payload type: " + payload.getClass().getName());
         }
-    // saves the StoredEvent object to the database using the EventRepository.
-        eventRepository.save(storedEvent);
+        int inserted = eventRepository.insertIfAbsent(storedEvent);
+        if (inserted == 0) {
+            return;
+        }
+        if (inserted != 1) {
+            throw new IllegalStateException("Expected one inserted event, got " + inserted);
+        }
         // evaluates the stored event against the detection rules using the DetectionService.
         // If any matches are found, they are logged for further analysis.
     for (RuleMatch match : detectionService.evaluate(storedEvent)) {

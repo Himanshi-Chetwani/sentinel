@@ -9,6 +9,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -24,6 +25,7 @@ class PortScanRuleTest {
     void ignoresNonFirewallEvents() {
         PortScanRule rule = newRule();
         StoredEvent loginEvent = StoredEvent.fromLogin(
+                UUID.randomUUID(),
                 CUSTOMER,
                 new LoginEvent("LOGIN", "alice", SOURCE_IP, false, BASE_TIME),
                 false);
@@ -143,6 +145,7 @@ class PortScanRuleTest {
             String action,
             boolean knownBadIp) {
         return StoredEvent.fromFirewall(
+                UUID.randomUUID(),
                 customerId,
                 new FirewallEvent("FIREWALL", sourceIp, destinationIp, port, action, time),
                 knownBadIp);

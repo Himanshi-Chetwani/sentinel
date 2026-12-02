@@ -14,6 +14,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.stream.IntStream;
 
 @Service
@@ -49,7 +50,8 @@ public class IngestService {
                     var event = batch.events().get(index);
                     try {
                         EventPayload payload = eventValidator.validate(event);
-                        publish(KafkaTopicConfig.EVENTS, customerId, new EventMessage(customerId, payload));
+                        publish(KafkaTopicConfig.EVENTS, customerId,
+                                new EventMessage(UUID.randomUUID(), customerId, payload));
                         return Optional.<Rejection>empty();
                     } catch (EventValidationException exception) {
                         publish(

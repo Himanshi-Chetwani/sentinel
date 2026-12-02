@@ -9,6 +9,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -67,6 +68,8 @@ class IngestServiceTest {
         verify(kafkaTemplate).send(eq(KafkaTopicConfig.EVENTS), eq("acme"), messageCaptor.capture());
         JsonNode message = objectMapper.readTree(messageCaptor.getValue());
         assertEquals("acme", message.get("customerId").stringValue());
+        UUID eventId = UUID.fromString(message.get("eventId").stringValue());
+        assertEquals(eventId.toString(), message.get("eventId").stringValue());
         assertFalse(messageCaptor.getValue().contains("globex"));
     }
 }

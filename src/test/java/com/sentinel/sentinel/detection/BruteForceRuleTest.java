@@ -25,6 +25,7 @@ class BruteForceRuleTest {
     void ignoresNonLoginEvents() {
         BruteForceRule rule = newRule();
         StoredEvent firewallEvent = StoredEvent.fromFirewall(
+                UUID.randomUUID(),
                 CUSTOMER,
                 new FirewallEvent("FIREWALL", SOURCE_IP, "10.0.0.10", 443, "DENY", BASE_TIME),
                 false);
@@ -145,6 +146,7 @@ class BruteForceRuleTest {
             String sourceIp,
             boolean knownBadIp) {
         return StoredEvent.fromLogin(
+                UUID.randomUUID(),
                 customerId,
                 new LoginEvent("LOGIN", user, sourceIp, success, time),
                 knownBadIp);
